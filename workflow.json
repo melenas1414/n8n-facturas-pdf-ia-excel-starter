@@ -1,0 +1,65 @@
+{
+  "name": "OnlineExpansions — Extractor de Facturas con IA (Claude) para Excel/ERP",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "extract-invoice-ia",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "oe-inv-webhook",
+      "name": "Webhook Entrada Texto Factura",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-3-5-haiku-latest\",\n  \"max_tokens\": 400,\n  \"system\": \"Extrae únicamente un objeto JSON válido con las claves exactas: proveedor, nif_proveedor, numero_factura, fecha_emision (YYYY-MM-DD), base_imponible (numero), iva (numero), total (numero), moneda. Si un campo no aparece, usa null. No añadas texto fuera del JSON.\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": {{ JSON.stringify($json.body.invoice_text || '') }}\n    }\n  ]\n}",
+        "options": { "timeout": 15000 }
+      },
+      "id": "oe-inv-claude",
+      "name": "Extraer Campos JSON con Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.content?.[0]?.text || '{}';\nconst clean = raw.replace(/^```json\\s*|```$/g, '').trim();\nlet parsed = {};\ntry { parsed = JSON.parse(clean); } catch (e) { parsed = { error: 'JSON inválido', raw: clean }; }\nreturn [{ json: parsed }];"
+      },
+      "id": "oe-inv-parse",
+      "name": "Parsear JSON Limpio para Excel/Sheets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [800, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Entrada Texto Factura": {
+      "main": [[{ "node": "Extraer Campos JSON con Claude", "type": "main", "index": 0 }]]
+    },
+    "Extraer Campos JSON con Claude": {
+      "main": [[{ "node": "Parsear JSON Limpio para Excel/Sheets", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "author": "Santiago Galán (OnlineExpansions)",
+    "url": "https://onlineexpansions.com/automatizacion-de-procesos-empresariales/"
+  }
+}
